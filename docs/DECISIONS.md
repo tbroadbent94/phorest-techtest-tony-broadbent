@@ -2,7 +2,7 @@
 
 This document records requirements interpretations, architectural decisions, alternatives considered, and engineering trade-offs. Initial decisions were established during requirements analysis and will be revisited where necessary during implementation.
 
-The application currently consists of the initial Spring Boot project and generated context test. The decisions below describe the agreed design; they do not indicate that planned functionality has been implemented.
+The current implementation includes domain-level configuration validation, spin generation, spin analysis, prize strategies, prize evaluation, and monetary entitlement calculations. Application orchestration, payout processing, persistence, REST APIs, and infrastructure remain planned.
 
 ## Architecture
 
@@ -66,7 +66,9 @@ The planned validation rules are:
 
 A two-slot machine would always produce either a jackpot or full house. The minimum slot and colour requirements preserve distinct outcomes and the possibility of a losing spin.
 
-Operational safeguards will also limit slots to 10,000, colours to 10,000, and colour-name length to 50 characters. These are safeguards, not explicit requirements.
+Configured colour names are stripped of leading and trailing whitespace while retaining their supplied casing for display. Uniqueness is enforced case-insensitively using `Locale.ROOT`; duplicate colours are rejected rather than silently removed. The configured order is preserved.
+
+Operational safeguards limiting slots to 10,000, colours to 10,000, and colour-name length to 50 characters are deliberately deferred. They are safeguards rather than explicit requirements and should be added before accepting untrusted configuration requests.
 
 ## Reconfiguration
 
@@ -78,7 +80,6 @@ Reconfiguration is rejected when free-play credits remain, preventing earned cre
 
 Use the Strategy pattern for jackpot, full-house, and small-prize evaluation. A shared single traversal of generated slots calculates:
 
-- Slot count.
 - Unique colour count.
 - Longest consecutive matching sequence.
 
@@ -86,15 +87,44 @@ A `HashSet` tracks unique colours alongside a consecutive-match counter. This ha
 
 New prize rules needing other statistics may require the shared spin analysis to expand.
 
+## Prize Strategy Registration and Precedence
+
+Three approaches were considered for registering prize strategies:
+
+- Direct instantiation within `PrizeEvaluator`.
+- Constructor injection of an explicitly ordered list of `PrizeRule` implementations.
+- Spring component discovery using ordering annotations.
+
+Constructor injection was selected because it keeps the domain independent of Spring, reduces coupling to concrete implementations, makes prize precedence explicit, and allows additional rules without modifying the evaluator. The supplied strategy list is defensively copied to prevent subsequent modification. Empty strategy collections are rejected during construction because they represent invalid application configuration, not legitimate game behaviour.
+
+Jackpot takes precedence over small prize because a jackpot also satisfies the adjacent matching condition. Full house is mutually exclusive with the other existing prize conditions, but an explicit hierarchy is retained for clarity and future extensibility. The trade-off is that application wiring is responsible for registering strategies in the correct order.
+
+All strategies operate on precomputed spin statistics, avoiding repeated traversal of the slot collection. Each existing rule evaluates in constant time regardless of the number of slots.
+
+## Prize Strategy Extensibility
+
+Following a review of the initial strategy implementation, two extensibility limitations were identified:
+
+- Future prize eligibility conditions could require statistics not currently provided by `SpinAnalyser`.
+- Centralising prize-specific monetary calculations in a separate payout calculator would require changes to that calculator whenever a new prize type was introduced.
+
+Strategies now receive both original slots and precomputed spin statistics, and encapsulate their prize-specific monetary entitlement calculations. Existing strategies continue to use the precomputed statistics for constant-time eligibility evaluation; future strategies may inspect original slots when additional information is needed.
+
+The planned payout calculator remains responsible for generic financial processing: available funds, cash payouts, and free-play compensation. This separates prize-specific rules from generic financial processing and reduces the number of existing components that must change when introducing a prize type.
+
+Future strategies that inspect slots may introduce additional traversals. New prize types still require registration and an appropriate `PrizeType` value, and precedence remains the responsibility of application-level registration. The evaluator returns the selected strategy rather than only its prize type, avoiding a second strategy lookup.
+
 ## Randomness
 
-Use `SecureRandom` for independent random slot outcomes. `ThreadLocalRandom` was considered, but unpredictability is more relevant than maximum generation throughput for a financially rewarded game. Generation remains separate from prize evaluation to support deterministic automated tests.
+`SecureRandom` is the selected production random number generator for independent slot outcomes. `ThreadLocalRandom` was considered, but unpredictability is more relevant than maximum generation throughput for a financially rewarded game. `SpinGenerator` currently depends on the `RandomGenerator` interface to support deterministic tests; application-level wiring of `SecureRandom` remains outstanding.
 
 ## Persistence
 
 PostgreSQL is planned for machine configuration, current float, and outstanding free-play credits. H2 was considered for simpler setup, but PostgreSQL was selected for realistic persistence and locking behaviour across development and integration testing.
 
-The planned persistence stack is Spring Data JPA and Flyway, with Hibernate schema validation rather than automatic production schema generation. Historical spin records and a dedicated financial audit ledger are outside the initial scope.
+The planned persistence stack is Spring Data JPA and Flyway, with Hibernate schema validation rather than automatic production schema generation. Historical spin records and a dedicated financial audit ledger are outside the initial scope; they would support financial reconciliation, historical reporting, and dispute investigation.
+
+Configuration caching is deliberately deferred. The planned persistence design retrieves configuration with machine state during an existing database operation, so caching would add invalidation and consistency complexity without a demonstrated performance benefit. Revisit this if performance measurements justify it.
 
 ## Concurrency and Transaction Management
 
@@ -113,7 +143,7 @@ On first startup, create a default machine only if none is persisted. Defaults w
 - Starting float: 100.00.
 - Outstanding free plays: 0.
 
-Persisted machine state must survive restarts. Initialisation will be transactional and the single-machine assumption enforced at database level. Concurrent initialisation across multiple application instances requires further consideration.
+Persisted machine state must survive restarts. Initialisation will be transactional and the single-machine assumption enforced at database level. Concurrent initialisation across multiple application instances requires further consideration. Supporting multiple independently configured machines is deferred because it would require changes to machine identification, persistence, and API design.
 
 ## REST API
 
@@ -127,11 +157,11 @@ The play response will distinguish generated slots, outcome, free-play usage, am
 
 Jakarta Bean Validation and centralised exception handling will be used. Spring `ProblemDetail` will provide consistent HTTP errors without exposing implementation details. Expected status codes are 200 for success, 400 for invalid or malformed requests, 409 for reconfiguration conflicts involving free plays, and 500 for unexpected errors.
 
-Idempotency keys were considered but deferred because the application simulates a game without an external payment provider. A retry after a lost response could therefore create another spin; request deduplication is an important consideration for a production payment-backed system.
+Idempotency keys were considered but deferred to keep the implementation focused on core requirements, because the application simulates a game without an external payment provider. A retry after a lost response could therefore create another spin; request deduplication is an important consideration for a production payment-backed system.
 
 ## Testing
 
-JUnit will test domain logic independently of Spring and database infrastructure, using parameterised tests where appropriate. Planned coverage includes prize precedence, adjacency, monetary precision, insufficient float, free plays, configuration validation, and larger slot configurations. Spin generation will be deterministic in tests.
+JUnit tests currently cover configuration validation, spin generation, spin analysis, prize eligibility, entitlement calculations, and prize precedence independently of Spring and database infrastructure. Tests use parameterisation where appropriate, and spin generation is deterministic in tests. `MachineState` tests, `SpinResult` tests and composed domain-flow tests are deliberately deferred until their associated game-engine and payout contracts are implemented.
 
 Testcontainers will provision PostgreSQL for integration tests against the intended database engine. Integration tests will exercise REST endpoints, persistence, transactions, and concurrent requests. GitHub Actions will automate build and test verification. Tests will be written alongside functionality.
 

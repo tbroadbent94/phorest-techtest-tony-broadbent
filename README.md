@@ -19,11 +19,11 @@ Technical assessment project for a configurable fruit machine REST API.
 
 ## General Information
 
-The intended application is a REST API for operating a configurable fruit machine. The repository currently contains the initial Spring Boot application scaffold only; game behaviour, API endpoints, persistence, and deployment support have not yet been implemented.
+The intended application is a REST API for operating a configurable fruit machine. The current implementation provides the domain foundation: machine configuration validation, random spin generation, single-pass spin analysis, prize-strategy evaluation, and monetary entitlement calculations. REST endpoints, game orchestration, payout processing, persistence, and deployment support remain planned.
 
 ## Game Rules
 
-The planned game supports random slot generation and configurable rules for the following outcomes:
+The domain currently supports random slot generation and configurable eligibility rules for the following outcomes:
 
 - Jackpot
 - Full house
@@ -31,7 +31,7 @@ The planned game supports random slot generation and configurable rules for the 
 - Free play credits
 - Float management
 
-The exact symbol combinations, prize values, float limits, and free-play behaviour will be defined as part of the game-rule configuration. No game rules are operational yet.
+Prize entitlement is currently calculated independently of available-funds processing. Float updates, cash payouts, free-play compensation, and end-to-end game execution remain planned.
 
 ## Technologies Used
 
@@ -42,7 +42,8 @@ The exact symbol combinations, prize values, float limits, and free-play behavio
 - Maven Wrapper
 - Spring Web
 - Jakarta Validation
-- Generated Spring Boot context test
+- JUnit 5 and Mockito, supplied through Spring Boot's test support
+- Domain unit tests for configuration, spin generation, spin analysis, prize rules, and prize evaluation
 
 ### Planned
 
@@ -56,14 +57,14 @@ The exact symbol combinations, prize values, float limits, and free-play behavio
 
 ## Architecture
 
-The intended design is a conventional layered architecture:
+The current domain layer is independent of Spring and contains configuration, spin generation, spin analysis, and prize-rule components. The intended wider design is a conventional layered architecture:
 
 - Independent domain logic for game rules and outcomes
 - REST controllers for HTTP concerns
 - Application services for use-case orchestration
 - A persistence layer for configuration and game state
 
-Only the Spring Boot application entry point and context test currently exist; the planned layers are not yet implemented.
+Controllers, application services, persistence, and API DTOs remain planned.
 
 ## Setup
 
@@ -95,7 +96,7 @@ Start it on Linux/macOS:
 ./mvnw spring-boot:run
 ```
 
-The application currently exposes no fruit-machine API operations.
+The application currently exposes no fruit-machine API operations or game-engine workflow.
 
 ## API Documentation
 
@@ -103,7 +104,7 @@ API documentation is planned through Springdoc OpenAPI once REST endpoints are i
 
 ## Testing
 
-The current test suite contains the generated Spring Boot context-load test. Run all tests with `clean verify` using the platform-specific Maven Wrapper command in [Setup](#setup).
+The current suite contains 113 passing tests: configuration validation, spin generation, spin analysis, prize rules, prize evaluation, and the Spring Boot context-load test. Run all tests with `clean verify` using the platform-specific Maven Wrapper command in [Setup](#setup).
 
 Future coverage is expected to include domain and application tests, integration tests with Testcontainers, and API-level tests.
 
@@ -117,7 +118,7 @@ See the [AI Usage Log](docs/AI_USAGE.md).
 
 ## Limitations and Future Improvements
 
-The project is currently limited to its application scaffold. Planned work includes the game domain and configurable rules, REST API, persistence, validation, API documentation, containerised local development, CI, and broader automated test coverage.
+Planned work includes the game engine, float updates, payout and free-play processing, REST API, persistence, API documentation, containerised local development, CI, and integration testing. Configuration resource safeguards, `SpinResult` financial-invariant validation and tests, `MachineState` tests, and composed domain-flow tests are deliberately deferred to later milestones.
 
 ## Author
 
