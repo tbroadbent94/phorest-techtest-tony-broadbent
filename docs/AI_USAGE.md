@@ -26,7 +26,7 @@ The initial test execution identified three failures relating to colour normalis
 
 I confirmed the intended behaviour and instructed AI to correct the production implementation without modifying the existing tests or assertions. Following these changes, all 30 tests passed.
 
-### Documentation Maintenance
+## Documentation Maintenance
 
 AI was used to consolidate engineering discussions and agreed architectural trade-offs into the project documentation. This included documenting deliberately deferred functionality and potential future improvements, ensuring that the reasoning behind these decisions was captured throughout development.
 
@@ -42,3 +42,19 @@ During my architectural review, I identified two limitations with this approach:
 I challenged the original proposal, discussed alternative approaches with AI and decided to refine the architecture so that individual strategies have access to both the original slots and precomputed statistics, and encapsulate their own prize-specific monetary entitlement calculations.
 
 I instructed Codex to refactor the implementation accordingly, retaining the performance benefits of the original design while improving extensibility and reducing coupling between components.
+
+## Payout Processing and Game Engine
+
+AI was used to explore the separation of prize entitlement calculations from cash payouts and free-play compensation.
+
+Following architectural discussions, I agreed that the payout calculator should remain independent of individual prize types and that float management and free-play redemption should be coordinated within the GameEngine rather than introducing additional management components.
+
+I instructed Codex to implement the agreed design and generate automated tests. I subsequently reviewed the implementation, including financial calculations, state transitions, overflow protection and test coverage.
+
+## Domain Model Validation
+
+AI was used to explore defensive validation within SpinResult, including individual field validation and cross-field financial consistency.
+
+After reviewing the proposed validation rules, I agreed to enforce both levels of validation while avoiding duplication of prize calculations and game-state transition logic.
+
+Codex assisted with implementing these rules, generating automated tests and performing a pre-commit review of the domain implementation.

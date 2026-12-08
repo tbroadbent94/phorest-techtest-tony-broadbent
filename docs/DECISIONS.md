@@ -2,7 +2,7 @@
 
 This document records requirements interpretations, architectural decisions, alternatives considered, and engineering trade-offs. Initial decisions were established during requirements analysis and will be revisited where necessary during implementation.
 
-The current implementation includes domain-level configuration validation, spin generation, spin analysis, prize strategies, prize evaluation, and monetary entitlement calculations. Application orchestration, payout processing, persistence, REST APIs, and infrastructure remain planned.
+The current implementation includes domain-level configuration validation, spin generation, spin analysis, prize strategies, prize evaluation, payout processing, game orchestration, and result validation. Persistence, REST APIs, and infrastructure remain planned.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ The scope assumes one machine and one active player; player accounts and transfe
 
 ## Configuration Validation
 
-The planned validation rules are:
+The implemented validation rules are:
 
 - At least three slots.
 - At least as many unique colours as slots.
@@ -110,9 +110,27 @@ Following a review of the initial strategy implementation, two extensibility lim
 
 Strategies now receive both original slots and precomputed spin statistics, and encapsulate their prize-specific monetary entitlement calculations. Existing strategies continue to use the precomputed statistics for constant-time eligibility evaluation; future strategies may inspect original slots when additional information is needed.
 
-The planned payout calculator remains responsible for generic financial processing: available funds, cash payouts, and free-play compensation. This separates prize-specific rules from generic financial processing and reduces the number of existing components that must change when introducing a prize type.
+The payout calculator is responsible for generic financial processing: available funds, cash payouts, and free-play compensation. This separates prize-specific rules from generic financial processing and reduces the number of existing components that must change when introducing a prize type.
 
 Future strategies that inspect slots may introduce additional traversals. New prize types still require registration and an appropriate `PrizeType` value, and precedence remains the responsibility of application-level registration. The evaluator returns the selected strategy rather than only its prize type, avoiding a second strategy lookup.
+
+## Prize Entitlement and Payout Processing
+
+Prize strategies calculate the full entitlement; the generic payout calculator applies available-float limits and converts non-jackpot shortfalls into free plays. It does not require `PrizeType`, because these financial steps apply to any entitlement regardless of its originating rule.
+
+The jackpot strategy returns the entire available float as its entitlement, so its payout has no shortfall and cannot generate free-play compensation. The payout calculator remains independent of prize strategies and does not update machine state, consume free plays, or perform payout orchestration.
+
+## Game Engine Responsibilities
+
+`GameEngine` coordinates a single play by applying paid-play or free-play accounting, generating and analysing slots, selecting the first matching prize strategy, calculating entitlement, and delegating generic payout processing. It returns the resulting balances in `SpinResult` without mutating the supplied configuration or machine state.
+
+Float and free-play accounting remain in the engine because they are part of the play workflow, while random generation, analysis, prize selection, and payout conversion remain independent domain responsibilities. The engine uses exact arithmetic when crediting free plays to prevent silent balance overflow.
+
+## Spin Result Consistency
+
+`SpinResult` validates that a completed play is internally consistent: fields are present and within their monetary or balance ranges, payouts do not exceed entitlement, paid and free plays have the appropriate charge, and a no-prize outcome has no associated reward.
+
+This validation does not re-evaluate slots, prizes, payouts, or state transitions. Those calculations remain the responsibility of the generator, analyser, prize strategies, payout calculator, and `GameEngine`; the record only protects consumers from an inconsistent completed result.
 
 ## Randomness
 
@@ -161,7 +179,7 @@ Idempotency keys were considered but deferred to keep the implementation focused
 
 ## Testing
 
-JUnit tests currently cover configuration validation, spin generation, spin analysis, prize eligibility, entitlement calculations, and prize precedence independently of Spring and database infrastructure. Tests use parameterisation where appropriate, and spin generation is deterministic in tests. `MachineState` tests, `SpinResult` tests and composed domain-flow tests are deliberately deferred until their associated game-engine and payout contracts are implemented.
+JUnit tests currently cover configuration validation, machine state and spin-result validation, spin generation and analysis, prize eligibility and precedence, entitlement and payout calculations, and game-engine orchestration independently of Spring and database infrastructure. Tests use parameterisation where appropriate, and spin generation is deterministic in tests.
 
 Testcontainers will provision PostgreSQL for integration tests against the intended database engine. Integration tests will exercise REST endpoints, persistence, transactions, and concurrent requests. GitHub Actions will automate build and test verification. Tests will be written alongside functionality.
 
