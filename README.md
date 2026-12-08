@@ -19,7 +19,7 @@ Technical assessment project for a configurable fruit machine REST API.
 
 ## General Information
 
-The intended application is a REST API for operating a configurable fruit machine. The current implementation provides the domain foundation: machine configuration validation, random spin generation, single-pass spin analysis, prize-strategy evaluation, monetary entitlement and payout calculations, and `GameEngine` orchestration of float and free-play state. REST endpoints, persistence, and deployment support remain planned.
+The application is a REST API for operating a configurable fruit machine. It implements configuration validation, random spin generation, single-pass spin analysis, prize-strategy evaluation, payout processing, float and free-play state management, and REST endpoints for playing, inspecting, and reconfiguring the machine. Machine state is held in memory for this submission.
 
 ## Game Rules
 
@@ -41,28 +41,29 @@ Supporting mechanics manage paid-play float contributions, cash payouts, free-pl
 - Spring Web
 - Jakarta Validation
 - JUnit 5 and Mockito, supplied through Spring Boot's test support
-- Domain unit tests for configuration and state validation, spin generation and analysis, prize rules and evaluation, payout processing, result consistency, and game-engine orchestration
+- SLF4J application logging
+- Domain, service, concurrency, and MockMvc API tests
 
-### Planned
+### Remaining work
 
 - PostgreSQL
 - Spring Data JPA
 - Flyway
 - Testcontainers
 - Docker and Docker Compose
-- Springdoc OpenAPI
+- Generated OpenAPI documentation
 - GitHub Actions
 
 ## Architecture
 
-The current domain layer is independent of Spring and contains configuration and state models, spin generation and analysis, prize-rule evaluation, `PayoutCalculator`, and `GameEngine`. The intended wider design is a conventional layered architecture:
+The domain layer remains independent of Spring and contains configuration and state models, spin generation and analysis, prize-rule evaluation, `PayoutCalculator`, and `GameEngine`. The application layer contains `MachineService`, which manages one in-memory machine with synchronised operations. The REST layer contains request and response DTOs, `MachineController`, and centralised `ProblemDetail` exception handling.
 
-- Independent domain logic for game rules and outcomes
-- REST controllers for HTTP concerns
-- Application services for use-case orchestration
-- A persistence layer for configuration and game state
+- Independent domain logic for game rules and outcomes.
+- A synchronised application service for stateful use cases.
+- REST controllers and DTOs for HTTP concerns.
+- Explicit Spring configuration for domain-component wiring.
 
-Controllers, application services, persistence, and API DTOs remain planned.
+Persistence remains future work; a production design would replace in-memory state with transactional storage and database-level concurrency control.
 
 ## Setup
 
@@ -94,17 +95,23 @@ Start it on Linux/macOS:
 ./mvnw spring-boot:run
 ```
 
-The game engine is implemented as a domain component, but the application currently exposes no fruit-machine REST operations or HTTP workflow.
+The API exposes:
+
+- `POST /api/machine/play`
+- `GET /api/machine`
+- `PUT /api/machine/configuration`
+
+Successful operations return HTTP 200. Request fields are validated at the HTTP boundary, while domain validation remains authoritative for configuration rules such as colour uniqueness and monetary precision.
 
 ## API Documentation
 
-API documentation is planned through Springdoc OpenAPI once REST endpoints are implemented. There are currently no API endpoints or generated OpenAPI documentation.
+The API uses JSON request and response bodies with RFC 9457 `ProblemDetail` errors. Generated OpenAPI documentation remains future work.
 
 ## Testing
 
-The current suite contains 193 passing tests: configuration and state validation, spin generation and analysis, prize rules and evaluation, payout calculations, result consistency, game-engine orchestration, and the Spring Boot context-load test. Run all tests with `clean verify` using the platform-specific Maven Wrapper command in [Setup](#setup).
+The current suite contains 209 passing tests: domain validation and game rules, payout processing, `GameEngine`, `MachineService` state transitions and concurrency, REST request validation and exception handling, MockMvc endpoints, and Spring context startup. Run all tests with `clean verify` using the platform-specific Maven Wrapper command in [Setup](#setup).
 
-Future coverage is expected to include domain and application tests, integration tests with Testcontainers, and API-level tests.
+Container-backed persistence and end-to-end deployment tests remain future work.
 
 ## Engineering Decisions
 
@@ -116,7 +123,7 @@ See the [AI Usage Log](docs/AI_USAGE.md).
 
 ## Limitations and Future Improvements
 
-Planned work includes REST API integration, persistence, API documentation, containerised local development, CI, and integration testing. Configuration resource safeguards, concurrency control, persistent audit history, and broader application-level flow tests remain deferred to later milestones.
+In-memory state resets on restart and is suitable only for a single application instance. Remaining work includes persistence, schema migrations, containerisation, CI, generated OpenAPI documentation, and external monitoring. Configuration resource safeguards, persistent audit history, idempotency, and database-backed concurrency control are also out of scope.
 
 ## Author
 

@@ -2,16 +2,16 @@
 
 This document records requirements interpretations, architectural decisions, alternatives considered, and engineering trade-offs. Initial decisions were established during requirements analysis and will be revisited where necessary during implementation.
 
-The current implementation includes domain-level configuration validation, spin generation, spin analysis, prize strategies, prize evaluation, payout processing, game orchestration, and result validation. Persistence, REST APIs, and infrastructure remain planned.
+The current implementation includes domain-level validation and game logic, in-memory machine state, REST endpoints, request and response DTOs, centralised error handling, application-level logging, and automated service and API tests. Persistence, containerisation, generated API documentation, and CI remain future work.
 
 ## Architecture
 
 Use a conventional layered architecture with independent domain logic.
 
 - Controllers handle HTTP communication.
-- Services orchestrate operations and manage transaction boundaries.
+- Services orchestrate stateful operations.
 - The domain layer contains game logic, prize evaluation, and financial calculations.
-- The persistence layer manages database access.
+- A future persistence layer would manage database access.
 - Domain models, persistence entities, and API DTOs remain separate.
 - Use manual mapping between representations.
 
@@ -134,25 +134,13 @@ This validation does not re-evaluate slots, prizes, payouts, or state transition
 
 ## Randomness
 
-`SecureRandom` is the selected production random number generator for independent slot outcomes. `ThreadLocalRandom` was considered, but unpredictability is more relevant than maximum generation throughput for a financially rewarded game. `SpinGenerator` currently depends on the `RandomGenerator` interface to support deterministic tests; application-level wiring of `SecureRandom` remains outstanding.
+`SecureRandom` is the production random number generator for independent slot outcomes. `ThreadLocalRandom` was considered, but unpredictability is more relevant than maximum generation throughput for a financially rewarded game. `SpinGenerator` depends on the `RandomGenerator` interface to support deterministic tests, and Spring wires a `SecureRandom` implementation at the application boundary.
 
-## Persistence
+## In-Memory State and Concurrency
 
-PostgreSQL is planned for machine configuration, current float, and outstanding free-play credits. H2 was considered for simpler setup, but PostgreSQL was selected for realistic persistence and locking behaviour across development and integration testing.
+`MachineService` holds one machine configuration and state in memory. Its `play`, `getMachine`, and `configure` methods are synchronised so that float updates and free-play consumption are atomic within a single application instance. This serialises operations and prioritises financial correctness over throughput for the assessment scope.
 
-The planned persistence stack is Spring Data JPA and Flyway, with Hibernate schema validation rather than automatic production schema generation. Historical spin records and a dedicated financial audit ledger are outside the initial scope; they would support financial reconciliation, historical reporting, and dispute investigation.
-
-Configuration caching is deliberately deferred. The planned persistence design retrieves configuration with machine state during an existing database operation, so caching would add invalidation and consistency complexity without a demonstrated performance benefit. Revisit this if performance measurements justify it.
-
-## Concurrency and Transaction Management
-
-Play and reconfiguration will run in database transactions. Pessimistic locking on machine state will prevent simultaneous updates from creating inconsistent floats or duplicate free-play consumption. Float updates and free-play consumption must be atomic.
-
-Serialising operations on one machine trades throughput for financial correctness and simpler concurrency management.
-
-## Default Machine Initialisation
-
-On first startup, create a default machine only if none is persisted. Defaults will be supplied through application configuration:
+The machine is initialised when the service is created with these defaults:
 
 - Slots: 4.
 - Colours: black, white, green, yellow.
@@ -161,11 +149,11 @@ On first startup, create a default machine only if none is persisted. Defaults w
 - Starting float: 100.00.
 - Outstanding free plays: 0.
 
-Persisted machine state must survive restarts. Initialisation will be transactional and the single-machine assumption enforced at database level. Concurrent initialisation across multiple application instances requires further consideration. Supporting multiple independently configured machines is deferred because it would require changes to machine identification, persistence, and API design.
+State resets when the application restarts. Database persistence, audit history, multiple machines, cross-instance locking, and configuration caching remain future work.
 
-## REST API
+## REST API and Validation
 
-Planned endpoints are:
+The implemented endpoints are:
 
 - `POST /api/machine/play`
 - `GET /api/machine`
@@ -173,26 +161,26 @@ Planned endpoints are:
 
 The play response will distinguish generated slots, outcome, free-play usage, amount charged, original prize entitlement, actual cash payout, new free plays, remaining free plays, and remaining float.
 
-Jakarta Bean Validation and centralised exception handling will be used. Spring `ProblemDetail` will provide consistent HTTP errors without exposing implementation details. Expected status codes are 200 for success, 400 for invalid or malformed requests, 409 for reconfiguration conflicts involving free plays, and 500 for unexpected errors.
+`MachineConfigurationRequest` uses Jakarta Bean Validation for required request fields and basic ranges. The domain model remains authoritative for colour normalisation and uniqueness, relational configuration rules, and monetary precision. `MachineConfigurationResponse`, `MachineResponse`, and `SpinResponse` map domain values directly at the REST boundary.
+
+`ApiExceptionHandler` returns RFC 9457 `ProblemDetail` responses: 400 for field validation, malformed content, and domain configuration failures; 409 for reconfiguration with outstanding free plays; and a sanitised 500 for unexpected failures. Standard 404 and 405 statuses are preserved.
 
 Idempotency keys were considered but deferred to keep the implementation focused on core requirements, because the application simulates a game without an external payment provider. A retry after a lost response could therefore create another spin; request deduplication is an important consideration for a production payment-backed system.
 
 ## Testing
 
-JUnit tests currently cover configuration validation, machine state and spin-result validation, spin generation and analysis, prize eligibility and precedence, entitlement and payout calculations, and game-engine orchestration independently of Spring and database infrastructure. Tests use parameterisation where appropriate, and spin generation is deterministic in tests.
+JUnit tests currently cover domain validation and game logic, `MachineService` state transitions and failure preservation, synchronised concurrent plays, REST endpoints, request validation, and exception handling. MockMvc tests start the Spring application context and exercise the production wiring. Tests use deterministic spin generation where outcomes are asserted.
 
-Testcontainers will provision PostgreSQL for integration tests against the intended database engine. Integration tests will exercise REST endpoints, persistence, transactions, and concurrent requests. GitHub Actions will automate build and test verification. Tests will be written alongside functionality.
+Persistence integration tests, Testcontainers, and CI automation remain future work.
 
 ## Technology and Deployment
 
-The agreed technology stack is Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Web, Jakarta Validation, Spring Data JPA, PostgreSQL, Flyway, JUnit, Testcontainers, Docker, Docker Compose, Springdoc OpenAPI, and GitHub Actions.
+The implemented technology stack is Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Web, Jakarta Validation, SLF4J, JUnit, Mockito, and MockMvc.
 
 Spring Boot 3.x was considered, but Spring Initializr offered stable Spring Boot 4.x releases at project setup, so 4.2.0 was selected. Lombok was rejected to minimise dependencies and use native Java features.
 
-Docker Compose is planned to provide consistent application and PostgreSQL startup without requiring an IDE or locally installed database. Intended commands are `docker compose up --build`, `./mvnw clean verify`, and `.\mvnw.cmd clean verify` on Windows; their documentation must remain accurate to implementation status.
+Persistence, Docker, generated API documentation, and CI remain future work. The supported verification commands are `./mvnw clean verify` and `.\mvnw.cmd clean verify` on Windows.
 
 ## Observability
 
-Use SLF4J with parameterised logging. Planned logs cover completed spins, financial outcomes, free-play activity, machine initialisation, and reconfiguration.
-
-Completed spins will use one consolidated INFO event. Financial state changes are logged only after transaction completion, avoiding reports of rolled-back work as successful. DEBUG is for evaluation detail, WARN for relevant rejected operations, and ERROR for unexpected failures. Persistent transaction history, external monitoring, and a dedicated audit platform are outside the initial scope.
+SLF4J logging provides visibility into machine initialisation, play outcomes, payouts, configuration changes and unexpected errors.

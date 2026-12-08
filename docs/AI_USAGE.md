@@ -14,7 +14,7 @@ AI was used to explore three alternative approaches to implementing random numbe
 
 After reviewing the alternatives and challenging the distinction between dependency injection and interface-based design, I selected the third approach.
 
-`SecureRandom` is the selected production random number generator, while `SpinGenerator` depends on the interface to allow deterministic testing and avoid coupling to a concrete implementation. Application-level wiring of `SecureRandom` remains outstanding.
+`SecureRandom` is the production random number generator, while `SpinGenerator` depends on the interface to allow deterministic testing and avoid coupling to a concrete implementation. Spring wires `SecureRandom` at the application boundary.
 
 I confirmed the suitability of this approach with AI before proceeding with implementation.
 
@@ -58,3 +58,13 @@ AI was used to explore defensive validation within SpinResult, including individ
 After reviewing the proposed validation rules, I agreed to enforce both levels of validation while avoiding duplication of prize calculations and game-state transition logic.
 
 Codex assisted with implementing these rules, generating automated tests and performing a pre-commit review of the domain implementation.
+
+## REST API Implementation
+
+AI was used to explore the REST API structure, DTO mapping, request validation and centralised exception handling.
+
+I opted for a thin controller, a service responsible for managing machine state, and a domain layer independent of Spring. In-memory state management was retained to keep the implementation focused, with synchronised service methods protecting state transitions against concurrent requests.
+
+AI assisted with implementation, reviewing state transitions, identifying potential concurrency issues, developing integration tests and adding application-level logging.
+
+I reviewed the resulting implementation and verified the API through automated tests and manual HTTP requests, including invalid configuration, insufficient float, free-play redemption and reconfiguration conflicts.
