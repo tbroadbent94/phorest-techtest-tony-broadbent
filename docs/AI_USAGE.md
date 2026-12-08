@@ -68,3 +68,7 @@ I opted for a thin controller, a service responsible for managing machine state,
 AI assisted with implementation, reviewing state transitions, identifying potential concurrency issues, developing integration tests and adding application-level logging.
 
 I reviewed the resulting implementation and verified the API through automated tests and manual HTTP requests, including invalid configuration, insufficient float, free-play redemption and reconfiguration conflicts.
+
+## Docker Packaging
+
+AI assisted with generating the Docker packaging. The initial approach skipped automated tests during the image build, which I changed to run Maven verification given the absence of a separate CI pipeline. The Docker image was successfully built and verified through manual API smoke tests.

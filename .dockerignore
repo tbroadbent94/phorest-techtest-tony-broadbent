@@ -1,0 +1,12 @@
+.git/
+.idea/
+.vscode/
+.mvn/wrapper/maven-wrapper.jar
+target/
+*.iml
+*.local
+.env
+.env.*
+!.env.example
+secrets/
+credentials/

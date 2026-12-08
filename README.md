@@ -1,130 +1,165 @@
 # Phorest Fruit Machine
 
-Technical assessment project for a configurable fruit machine REST API.
+A Java 21 Spring Boot REST API for a configurable fruit machine. It generates spins, evaluates prize rules, manages float and free-play balances, and exposes the current machine state. The submission uses one in-memory machine instance.
 
-## Table of Contents
-
-- [General Information](#general-information)
-- [Game Rules](#game-rules)
-- [Technologies Used](#technologies-used)
-- [Architecture](#architecture)
-- [Setup](#setup)
-- [Usage](#usage)
-- [API Documentation](#api-documentation)
-- [Testing](#testing)
-- [Engineering Decisions](#engineering-decisions)
-- [AI Usage](#ai-usage)
-- [Limitations and Future Improvements](#limitations-and-future-improvements)
-- [Author](#author)
-
-## General Information
-
-The application is a REST API for operating a configurable fruit machine. It implements configuration validation, random spin generation, single-pass spin analysis, prize-strategy evaluation, payout processing, float and free-play state management, and REST endpoints for playing, inspecting, and reconfiguring the machine. Machine state is held in memory for this submission.
-
-## Game Rules
-
-The domain currently supports random slot generation and configurable eligibility rules for these prize outcomes:
-
-- Jackpot
-- Full house
-- Small prizes
-
-Supporting mechanics manage paid-play float contributions, cash payouts, free-play redemption, and compensation where the available float cannot cover a non-jackpot entitlement. `GameEngine` returns the resulting balances without mutating the supplied machine state.
-
-## Technologies Used
-
-### Currently implemented
+## Prerequisites
 
 - Java 21
-- Spring Boot 4.2.0
-- Maven Wrapper
-- Spring Web
-- Jakarta Validation
-- JUnit 5 and Mockito, supplied through Spring Boot's test support
-- SLF4J application logging
-- Domain, service, concurrency, and MockMvc API tests
+- Docker (only to build and run the container)
 
-### Remaining work
+Maven is provided through the Maven Wrapper; a separate Maven installation is not required.
 
-- PostgreSQL
-- Spring Data JPA
-- Flyway
-- Testcontainers
-- Docker and Docker Compose
-- Generated OpenAPI documentation
-- GitHub Actions
+## Build, run and test
 
-## Architecture
-
-The domain layer remains independent of Spring and contains configuration and state models, spin generation and analysis, prize-rule evaluation, `PayoutCalculator`, and `GameEngine`. The application layer contains `MachineService`, which manages one in-memory machine with synchronised operations. The REST layer contains request and response DTOs, `MachineController`, and centralised `ProblemDetail` exception handling.
-
-- Independent domain logic for game rules and outcomes.
-- A synchronised application service for stateful use cases.
-- REST controllers and DTOs for HTTP concerns.
-- Explicit Spring configuration for domain-component wiring.
-
-Persistence remains future work; a production design would replace in-memory state with transactional storage and database-level concurrency control.
-
-## Setup
-
-Java 21 is required. The included Maven Wrapper downloads the configured Maven version automatically, so Maven does not need to be installed separately.
-
-Build and test on Windows (PowerShell or Command Prompt):
+Build and run the full automated test suite:
 
 ```powershell
-.\mvnw.cmd clean verify
+# Windows (PowerShell or Command Prompt)
+.\mvnw.cmd verify
 ```
-
-Build and test on Linux/macOS:
 
 ```bash
-./mvnw clean verify
+# Linux/macOS
+./mvnw verify
 ```
 
-## Usage
+The latest local verification completed with 209 passing tests, with no failures, errors, or skipped tests.
 
-Start the current Spring Boot application on Windows:
+Start the application (it listens on `http://localhost:8080`):
 
 ```powershell
+# Windows
 .\mvnw.cmd spring-boot:run
 ```
 
-Start it on Linux/macOS:
-
 ```bash
+# Linux/macOS
 ./mvnw spring-boot:run
 ```
 
-The API exposes:
+## Docker
 
-- `POST /api/machine/play`
-- `GET /api/machine`
-- `PUT /api/machine/configuration`
+The Docker image builds the application and runs `./mvnw verify` during its build stage.
 
-Successful operations return HTTP 200. Request fields are validated at the HTTP boundary, while domain validation remains authoritative for configuration rules such as colour uniqueness and monetary precision.
+```bash
+docker build -t phorest-fruit-machine .
+docker run --rm -p 8080:8080 phorest-fruit-machine
+```
 
-## API Documentation
+The container runs as a non-root user and exposes port 8080. The image build, container startup, and `GET` and `POST` API calls have been manually verified.
 
-The API uses JSON request and response bodies with RFC 9457 `ProblemDetail` errors. Generated OpenAPI documentation remains future work.
+## REST API
 
-## Testing
+All endpoints use JSON. Responses use HTTP 200 on success. Validation, malformed JSON, and invalid domain configuration return RFC 9457 `ProblemDetail` responses with HTTP 400. A configuration update while free plays remain returns HTTP 409. Unknown paths and unsupported methods return 404 and 405 respectively.
 
-The current suite contains 209 passing tests: domain validation and game rules, payout processing, `GameEngine`, `MachineService` state transitions and concurrency, REST request validation and exception handling, MockMvc endpoints, and Spring context startup. Run all tests with `clean verify` using the platform-specific Maven Wrapper command in [Setup](#setup).
+### Get machine state
 
-Container-backed persistence and end-to-end deployment tests remain future work.
+`GET /api/machine`
 
-## Engineering Decisions
+The initial machine has four slots, four colours, a minimum adjacent-match threshold of two, a play cost of `1.00`, and a starting/current float of `100.00`.
 
-See the [Engineering Decision Log](docs/DECISIONS.md).
+```bash
+curl http://localhost:8080/api/machine
+```
 
-## AI Usage
+```json
+{
+  "configuration": {
+    "slotCount": 4,
+    "colours": ["Black", "White", "Green", "Yellow"],
+    "minAdjacentMatches": 2,
+    "playCost": 1.00,
+    "startFloat": 100.00
+  },
+  "currentFloat": 100.00,
+  "remainingFreePlays": 0
+}
+```
 
-See the [AI Usage Log](docs/AI_USAGE.md).
+Status: `200 OK`.
 
-## Limitations and Future Improvements
+### Play
 
-In-memory state resets on restart and is suitable only for a single application instance. Remaining work includes persistence, schema migrations, containerisation, CI, generated OpenAPI documentation, and external monitoring. Configuration resource safeguards, persistent audit history, idempotency, and database-backed concurrency control are also out of scope.
+`POST /api/machine/play`
 
-## Author
+No request body is required. Slot values and prize outcome are random, so the following is representative. A paid play charges the configured play cost; a free play is used automatically when available.
 
-Tony Broadbent
+```bash
+curl -X POST http://localhost:8080/api/machine/play
+```
+
+```json
+{
+  "slots": ["Black", "White", "Green", "Black"],
+  "outcome": "NO_PRIZE",
+  "freePlayUsed": false,
+  "amountCharged": 1.00,
+  "prizeAmount": 0.00,
+  "cashPayout": 0.00,
+  "freePlaysCredited": 0,
+  "remainingFreePlays": 0,
+  "remainingFloat": 101.00
+}
+```
+
+Status: `200 OK`.
+
+### Replace machine configuration
+
+`PUT /api/machine/configuration`
+
+A successful update replaces the configuration and resets the current float to `startFloat`. It is rejected if free-play credits remain.
+
+```bash
+curl -X PUT http://localhost:8080/api/machine/configuration \
+  -H "Content-Type: application/json" \
+  -d '{
+    "slotCount": 3,
+    "colours": ["Red", "Blue", "Green"],
+    "minAdjacentMatches": 2,
+    "playCost": 0.50,
+    "startFloat": 25.00
+  }'
+```
+
+```json
+{
+  "configuration": {
+    "slotCount": 3,
+    "colours": ["Red", "Blue", "Green"],
+    "minAdjacentMatches": 2,
+    "playCost": 0.50,
+    "startFloat": 25.00
+  },
+  "currentFloat": 25.00,
+  "remainingFreePlays": 0
+}
+```
+
+Status: `200 OK`; `400 Bad Request` for invalid configuration; `409 Conflict` if free plays remain.
+
+Configuration requires at least three slots and enough unique, non-blank colours for those slots. `minAdjacentMatches` must be from two to one fewer than the slot count; `playCost` must be positive; `startFloat` must be non-negative; and monetary values allow at most two decimal places.
+
+## Architecture
+
+The application uses a small layered design:
+
+- The domain layer contains immutable configuration/state models, spin generation and analysis, ordered prize strategies, payout calculation, and the game engine.
+- `MachineService` owns the single in-memory machine and synchronises play, state reads, and reconfiguration within one application instance.
+- The REST layer maps DTOs to the service and provides centralised `ProblemDetail` error handling.
+
+The [Engineering Decision Log](docs/DECISIONS.md) records the relevant rules and trade-offs. AI assistance is disclosed in the [AI Usage Log](docs/AI_USAGE.md).
+
+## Deliberate omissions and future improvements
+
+This exercise intentionally keeps machine state in memory and supports one machine instance.
+
+Technical improvements could add:
+
+- persistent machine state and transactional concurrency control across multiple application instances;
+- idempotency protection for retried play requests;
+- spin transaction history for financial reconciliation;
+- automated CI verification; and
+- statistical analysis of prize probabilities and free-play accumulation.
+
+Optional gameplay enhancements could add configurable prize rules and payout multipliers, weighted colour probabilities for greater control of game economics, hold and nudge mechanics, progressive jackpots and further prize combinations, and multiple independently configured machines. The existing strategy-based prize rules provide a foundation for extending prize behaviour.

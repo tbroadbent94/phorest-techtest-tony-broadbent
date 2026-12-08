@@ -2,7 +2,7 @@
 
 This document records requirements interpretations, architectural decisions, alternatives considered, and engineering trade-offs. Initial decisions were established during requirements analysis and will be revisited where necessary during implementation.
 
-The current implementation includes domain-level validation and game logic, in-memory machine state, REST endpoints, request and response DTOs, centralised error handling, application-level logging, and automated service and API tests. Persistence, containerisation, generated API documentation, and CI remain future work.
+The current implementation includes domain-level validation and game logic, in-memory machine state, REST endpoints, request and response DTOs, centralised error handling, application-level logging, automated service and API tests, and Docker containerisation. Persistence, generated API documentation, and CI remain future work.
 
 ## Architecture
 
@@ -159,7 +159,7 @@ The implemented endpoints are:
 - `GET /api/machine`
 - `PUT /api/machine/configuration`
 
-The play response will distinguish generated slots, outcome, free-play usage, amount charged, original prize entitlement, actual cash payout, new free plays, remaining free plays, and remaining float.
+The play response distinguishes generated slots, outcome, free-play usage, amount charged, original prize entitlement, actual cash payout, new free plays, remaining free plays, and remaining float.
 
 `MachineConfigurationRequest` uses Jakarta Bean Validation for required request fields and basic ranges. The domain model remains authoritative for colour normalisation and uniqueness, relational configuration rules, and monetary precision. `MachineConfigurationResponse`, `MachineResponse`, and `SpinResponse` map domain values directly at the REST boundary.
 
@@ -179,7 +179,9 @@ The implemented technology stack is Java 21, Spring Boot 4.2.0, Maven Wrapper, S
 
 Spring Boot 3.x was considered, but Spring Initializr offered stable Spring Boot 4.x releases at project setup, so 4.2.0 was selected. Lombok was rejected to minimise dependencies and use native Java features.
 
-Persistence, Docker, generated API documentation, and CI remain future work. The supported verification commands are `./mvnw clean verify` and `.\mvnw.cmd clean verify` on Windows.
+The Dockerfile uses a multi-stage Java 21 build: it runs `./mvnw verify` while creating the image, then runs the packaged application in a Java 21 JRE container as a non-root user. The image build, container startup, and manual API smoke tests have been verified successfully.
+
+Persistence, generated API documentation, and CI remain future work. The supported verification commands are `./mvnw verify` and `.\mvnw.cmd verify` on Windows.
 
 ## Observability
 
